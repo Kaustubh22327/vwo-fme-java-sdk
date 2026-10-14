@@ -372,6 +372,11 @@ public class WingifyBuilder {
                     updateSettingsOnBuilder(latestSettings);
                 }
             } catch (InterruptedException e) {
+                // stopPolling interrupts the sleep on purpose, so exit quietly instead of logging an error
+                if (isPollingStopped) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
                 final String finalLatestSettings = latestSettings;
                 loggerService.log(LogLevelEnum.ERROR, "ERROR_UPDATING_SETTINGS", new HashMap<String, Object>() {
                     {
