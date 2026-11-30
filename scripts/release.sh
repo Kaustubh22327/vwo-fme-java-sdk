@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Copyright 2024-2026 Wingify Software Pvt. Ltd.
 #
-# Publish both brand artifacts to Maven Central, then tag.
-# Skips if the tag already exists (safe for docs-only merges).
+# Publish both brand artifacts to Maven Central.
+# Create the release tag on master before running CI release (same as Android).
 #
 # Usage (CI — called by GitHub Actions):
 #   ./scripts/release.sh
 #
-# Usage (local dry-run, no deploy, no tag push):
+# Usage (local dry-run, no deploy):
 #   DRY_RUN=1 ./scripts/release.sh
 
 set -euo pipefail
@@ -28,9 +28,8 @@ restore_pom() {
 trap restore_pom EXIT
 
 VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
-TAG="v${VERSION}"
 
-echo "=== Version: ${VERSION} / Tag: ${TAG} ==="
+echo "=== Version: ${VERSION} (expected tag: v${VERSION}) ==="
 
 if [[ "${VERSION}" == *-SNAPSHOT ]]; then
   echo "ERROR: Refusing to release SNAPSHOT version ${VERSION}"
@@ -41,11 +40,6 @@ CODE_VERSION=$(sed -n 's/.*SDK_VERSION = "\([^"]*\)".*/\1/p' "${CONSTANTS_FILE}"
 if [ "${CODE_VERSION}" != "${VERSION}" ]; then
   echo "ERROR: Version mismatch: pom.xml=${VERSION} ${CONSTANTS_FILE}=${CODE_VERSION}"
   exit 1
-fi
-
-if git ls-remote --tags origin "${TAG}" | grep -q "refs/tags/${TAG}$"; then
-  echo "Tag ${TAG} already exists on origin. Skipping release."
-  exit 0
 fi
 
 apply_vwo_coordinates() {
@@ -103,27 +97,9 @@ deploy_brand() {
   fi
 }
 
-# Wingify first, then VWO. Tag only after both succeed.
+# Wingify first, then VWO.
 # If VWO deploy fails, Wingify may already be on Central — retry VWO only; do not bump version.
 deploy_brand "wingify"
 deploy_brand "vwo"
-
-if [ "${DRY_RUN}" = "1" ]; then
-  echo "=== DRY_RUN: skipping tag push ==="
-else
-  if [ -n "${CI:-}" ]; then
-    git config user.name "github-actions[bot]"
-    git config user.email "github-actions[bot]@users.noreply.github.com"
-  fi
-
-  if git tag -l "${TAG}" | grep -q "${TAG}"; then
-    echo "Removing stale local tag ${TAG}"
-    git tag -d "${TAG}"
-  fi
-
-  git tag -a "${TAG}" -m "Release ${VERSION}"
-  git push origin "${TAG}"
-  echo "=== Pushed tag ${TAG} ==="
-fi
 
 echo "=== Release ${VERSION} done ==="
