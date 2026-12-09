@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.66.0] - 2026-10-07
+## [1.75.0] - 2026-12-09
 
 ### Added
 
@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `eventsPerRequest` outside 1-5000 falls back to the default of 100 with an error log.
 - The `eb` usage stat is now reported whenever the batch queue is started (including default batching), and not when batching is disabled or a gateway is configured.
 - HTTP 2xx responses are treated as success. HTTP 400 response bodies are drained so connections can be reused. The network thread pool logs a warning when it drops a task because its queue is full.
+
+## [1.70.0] - 2026-09-18
+
+### Added
+
+- Added Force Users support for Rollout and Personalize rules. Users forced on receive the rule experience regardless of audience targeting or traffic percentage. Rollout Force Off hard-excludes users from that rollout (no audience/traffic fallback), matching dashboard "Users who don't get this experience". Personalize supports Force On only.
 
 ## [1.65.0] - 2026-09-10
 

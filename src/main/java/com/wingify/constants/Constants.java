@@ -36,7 +36,7 @@ public class Constants {
   public static final long SHUTDOWN_FLUSH_RETRY_DELAY_MS = 1000; // doubled after each failed attempt
   public static final String WINGIFY_SDK_NAME = "wingify-fme-java-sdk";
   public static final String VWO_SDK_NAME = "vwo-fme-java-sdk";
-  public static final String SDK_VERSION = "1.66.0";
+  public static final String SDK_VERSION = "1.75.0";
   public static final long SETTINGS_EXPIRY = 10000000;
   public static final long SETTINGS_TIMEOUT = 50000;
 
@@ -81,6 +81,8 @@ public class Constants {
   // Holdout variation IDs
   public static final int HOLDOUT_VARIATION_IN = 1;      // User is IN holdout
   public static final int HOLDOUT_VARIATION_NOT_IN = 2;  // User is NOT IN holdout
+
+  public static final String KEY_FORCED_USER_CHECK = "preSegmentationResult";
 
   // Internal events sampling — server runtime defaults
   public static final int INTERNAL_EVENTS_DEFAULT_SAMPLING_PERCENT_SERVER = 10;
