@@ -31,6 +31,7 @@ import com.wingify.services.BatchEventQueue;
 import com.wingify.services.LoggerService;
 import com.wingify.services.SettingsManager;
 import com.wingify.utils.UsageStatsUtil;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -61,6 +63,7 @@ public class BatchEventQueueTest {
     private LoggerService loggerService;
     private SettingsManager settingsManager;
     private RecordingNetworkClient recordingClient;
+    private final List<BatchEventQueue> createdQueues = new ArrayList<>();
 
     /**
      * Wires a fresh logger, settings manager, and fake network client before each test,
@@ -68,6 +71,9 @@ public class BatchEventQueueTest {
      */
     @BeforeEach
     public void setUp() {
+        // Drop work left on the shared pool by earlier test classes before the fake client is attached
+        shutdownNetworkPool();
+
         // Logger and settings manager shared by the queue and builder
         loggerService = new LoggerService(new HashMap<>());
         WingifyInitOptions options = baseOptions();
@@ -83,6 +89,18 @@ public class BatchEventQueueTest {
     }
 
     /**
+     * Stops timers and the shared network pool so one test cannot post into the next.
+     */
+    @AfterEach
+    public void tearDown() {
+        for (BatchEventQueue queue : createdQueues) {
+            queue.close();
+        }
+        createdQueues.clear();
+        shutdownNetworkPool();
+    }
+
+    /**
      * Checks that a queue is created with the default 100 events / 3 seconds when
      * no batch options are passed.
      */
@@ -91,6 +109,7 @@ public class BatchEventQueueTest {
     public void defaultInitCreatesQueue() {
         WingifyBuilder builder = builderWith(baseOptions());
         builder.initBatching();
+        remember(builder);
 
         // Queue exists and options hold the defaults
         assertNotNull(builder.getBatchEventQueue());
@@ -108,6 +127,7 @@ public class BatchEventQueueTest {
         options.setIsBatchingDisabled(true);
         WingifyBuilder builder = builderWith(options);
         builder.initBatching();
+        remember(builder);
 
         assertNull(builder.getBatchEventQueue());
     }
@@ -126,6 +146,7 @@ public class BatchEventQueueTest {
 
         WingifyBuilder builder = builderWith(options);
         builder.initBatching();
+        remember(builder);
 
         assertNull(builder.getBatchEventQueue());
     }
@@ -144,6 +165,7 @@ public class BatchEventQueueTest {
 
         WingifyBuilder builder = builderWith(options);
         builder.initBatching();
+        remember(builder);
 
         // Custom size is used; interval stays at the default
         assertEquals(25, builder.options.getBatchEventData().getEventsPerRequest());
@@ -197,6 +219,7 @@ public class BatchEventQueueTest {
         recordingClient.setDelayMs(150);
         WingifyBuilder builder = builderWith(baseOptions());
         builder.initBatching();
+        remember(builder);
         builder.getBatchEventQueue().enqueue(new EventArchPayload());
 
         // Time the flush
@@ -221,6 +244,7 @@ public class BatchEventQueueTest {
         options.setIsBatchingDisabled(true);
         WingifyBuilder builder = builderWith(options);
         builder.initBatching();
+        remember(builder);
         WingifyClient client = new WingifyClient(MINIMAL_SETTINGS, builder);
 
         assertFalse(client.flushEvents());
@@ -235,6 +259,7 @@ public class BatchEventQueueTest {
     public void shutdownTwiceIsNoOp() {
         WingifyBuilder builder = builderWith(baseOptions());
         builder.initBatching();
+        remember(builder);
         builder.getBatchEventQueue().enqueue(new EventArchPayload());
         WingifyClient client = new WingifyClient(MINIMAL_SETTINGS, builder);
 
@@ -349,6 +374,7 @@ public class BatchEventQueueTest {
                     errors.add(error);
                 },
                 ACCOUNT_ID, SDK_KEY, loggerService, settingsManager);
+        createdQueues.add(successQueue);
         successQueue.enqueue(new EventArchPayload());
         assertTrue(successQueue.flushAllAndWait());
         assertEquals(1, calls.get());
@@ -365,6 +391,7 @@ public class BatchEventQueueTest {
                     failureErrors.add(error);
                 },
                 ACCOUNT_ID, SDK_KEY, loggerService, settingsManager);
+        createdQueues.add(failureQueue);
         failureQueue.enqueue(new EventArchPayload());
         assertFalse(failureQueue.flushAllAndWait());
         assertEquals(1, failureCalls.get());
@@ -384,6 +411,7 @@ public class BatchEventQueueTest {
 
         WingifyBuilder builder = builderWith(options);
         builder.initBatching();
+        remember(builder);
 
         assertEquals(Constants.DEFAULT_EVENTS_PER_REQUEST, builder.options.getBatchEventData().getEventsPerRequest());
     }
@@ -398,6 +426,7 @@ public class BatchEventQueueTest {
         // Every flush attempt fails
         WingifyBuilder builder = builderWith(baseOptions());
         ScriptedFlushQueue queue = new ScriptedFlushQueue(false);
+        createdQueues.add(queue);
         builder.setBatchEventQueue(queue);
         WingifyClient client = new WingifyClient(MINIMAL_SETTINGS, builder);
 
@@ -418,6 +447,7 @@ public class BatchEventQueueTest {
         // First flush fails, second succeeds
         WingifyBuilder builder = builderWith(baseOptions());
         ScriptedFlushQueue queue = new ScriptedFlushQueue(false, true);
+        createdQueues.add(queue);
         builder.setBatchEventQueue(queue);
         WingifyClient client = new WingifyClient(MINIMAL_SETTINGS, builder);
 
@@ -440,6 +470,7 @@ public class BatchEventQueueTest {
         recordingClient.setDelayMs(300);
         WingifyBuilder builder = builderWith(baseOptions());
         builder.initBatching();
+        remember(builder);
         BatchEventQueue queue = builder.getBatchEventQueue();
         queue.enqueue(new EventArchPayload());
         WingifyClient client = new WingifyClient(MINIMAL_SETTINGS, builder);
@@ -528,6 +559,7 @@ public class BatchEventQueueTest {
         WingifyBuilder builder = builderWith(baseOptions());
         builder.initUsageStats();
         builder.initBatching();
+        remember(builder);
 
         assertEquals(1, UsageStatsUtil.getInstance().getUsageStats().get("eb"));
     }
@@ -545,6 +577,7 @@ public class BatchEventQueueTest {
         WingifyBuilder builder = builderWith(options);
         builder.initUsageStats();
         builder.initBatching();
+        remember(builder);
 
         assertFalse(UsageStatsUtil.getInstance().getUsageStats().containsKey("eb"));
     }
@@ -563,6 +596,7 @@ public class BatchEventQueueTest {
         WingifyBuilder builder = builderWith(options);
         builder.initUsageStats();
         builder.initBatching();
+        remember(builder);
 
         assertFalse(UsageStatsUtil.getInstance().getUsageStats().containsKey("eb"));
     }
@@ -579,6 +613,7 @@ public class BatchEventQueueTest {
         WingifyBuilder builder = builderWith(options);
         builder.initUsageStats();
         builder.initBatching();
+        remember(builder);
 
         assertTrue(UsageStatsUtil.getInstance().getUsageStats().isEmpty());
     }
@@ -616,7 +651,37 @@ public class BatchEventQueueTest {
      * @return The new queue.
      */
     private BatchEventQueue newQueue(int eventsPerRequest, int requestTimeInterval) {
-        return new BatchEventQueue(eventsPerRequest, requestTimeInterval, null, ACCOUNT_ID, SDK_KEY, loggerService, settingsManager);
+        BatchEventQueue queue = new BatchEventQueue(eventsPerRequest, requestTimeInterval, null, ACCOUNT_ID, SDK_KEY, loggerService, settingsManager);
+        createdQueues.add(queue);
+        return queue;
+    }
+
+    /**
+     * Keeps the builder's queue so tearDown can stop its flush timer.
+     *
+     * @param builder The builder that just called initBatching.
+     */
+    private void remember(WingifyBuilder builder) {
+        if (builder.getBatchEventQueue() != null) {
+            createdQueues.add(builder.getBatchEventQueue());
+        }
+    }
+
+    /**
+     * Stops the shared network pool so leftover tasks from other tests cannot post
+     * through the client this class attaches next.
+     */
+    private void shutdownNetworkPool() {
+        ExecutorService executorService = NetworkManager.getInstance().getExecutorService();
+        if (executorService == null) {
+            return;
+        }
+        executorService.shutdownNow();
+        try {
+            executorService.awaitTermination(1, TimeUnit.SECONDS);
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
@@ -786,6 +851,15 @@ public class BatchEventQueueTest {
          */
         @Override
         public ResponseModel POST(RequestModel request) {
+            // Ignore debugger and other non-batch calls left on the shared network pool
+            String path = request.getPath();
+            if (path == null || !path.contains("batch-events")) {
+                ResponseModel ignored = new ResponseModel();
+                ignored.setStatusCode(200);
+                ignored.setData("{}");
+                return ignored;
+            }
+
             // Simulate a slow server if a delay was set
             if (delayMs > 0) {
                 try {
