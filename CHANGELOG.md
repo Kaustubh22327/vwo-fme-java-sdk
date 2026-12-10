@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.75.0] - 2026-12-09
+
+### Added
+
+- Event batching is now on by default (100 events or 3 seconds, whichever comes first). Set `isBatchingDisabled` to `true` to send each event immediately. Batching stays off when a gateway service is configured.
+- Added `shutdown()` to stop settings polling, release the batch queue, and flush queued events (retrying up to 3 times, waiting 1s then 2s). Events tracked during shutdown are sent immediately. If every attempt fails, `SHUTDOWN_FLUSH_FAILED` is logged. A second call is a no-op.
+- `flushEvents()` now flushes the live batch queue, including events added while it is sending, and waits for the send to finish.
+
+### Changed
+
+- Default `requestTimeInterval` is 3 seconds (was 600). Call `shutdown()` or `flushEvents()` before process exit so queued events are not lost.
+- Failed batches are put back at the front of the queue. HTTP 413 is logged as `CONFIG_BATCH_EVENT_LIMIT_EXCEEDED` and then retried as smaller flushes.
+- `flushCallback` is invoked once per batch with the final result.
+- `eventsPerRequest` outside 1-5000 falls back to the default of 100 with an error log.
+- The `eb` usage stat is now reported whenever the batch queue is started (including default batching), and not when batching is disabled or a gateway is configured.
+- HTTP 2xx responses are treated as success. HTTP 400 response bodies are drained so connections can be reused. The network thread pool logs a warning when it drops a task because its queue is full.
+
+## [1.70.0] - 2026-09-18
+
+### Added
+
+- Added Force Users support for Rollout and Personalize rules. Users forced on receive the rule experience regardless of audience targeting or traffic percentage. Rollout Force Off hard-excludes users from that rollout (no audience/traffic fallback), matching dashboard "Users who don't get this experience". Personalize supports Force On only.
+
+## [1.65.0] - 2026-09-10
+
+### Added
+
+- Enhanced `vwo_sdkUsageStats` event payload with `settingsFetchTime`, `sdkInitTime`, and `initConfig` (the SDK initialization options) for better observability into SDK initialization.
+
+### Changed
+
+- `vwo_fmeSdkInit` event payload now only includes `{ isSDKInitialized: true }`; timings moved to usage stats.
+
 ## [1.62.0] - 2026-08-30
 
 ### Added
