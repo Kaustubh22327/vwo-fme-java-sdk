@@ -851,9 +851,12 @@ public class BatchEventQueueTest {
          */
         @Override
         public ResponseModel POST(RequestModel request) {
-            // Ignore debugger and other non-batch calls left on the shared network pool
+            // Other test classes start real batch queues. Their timers flush into this
+            // shared client, so only record batches for this test's SDK key.
             String path = request.getPath();
-            if (path == null || !path.contains("batch-events")) {
+            Map<String, String> query = request.getQuery();
+            if (path == null || !path.contains("batch-events")
+                    || query == null || !SDK_KEY.equals(query.get("env"))) {
                 ResponseModel ignored = new ResponseModel();
                 ignored.setStatusCode(200);
                 ignored.setData("{}");
